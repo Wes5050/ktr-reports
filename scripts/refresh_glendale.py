@@ -8,7 +8,9 @@ last good data and GitHub flags the failed run.
 
 Glendale rules:
 - Revenue/purchases: Google Ads account 189-647-2258, conversion action
-  "Glendale CenterEdge Purchase" only (store-visit estimates excluded).
+  "Glendale - GA4 (web) purchase" only (store-visit estimates excluded).
+  Switched from "Glendale CenterEdge Purchase" on Dec 2, 2026 (that action never
+  recorded a sale); web purchases are tracked from Nov 29, 2026.
 - Spend/clicks/campaigns: same Google Ads account.
 """
 import datetime as dt
@@ -25,7 +27,7 @@ API = "https://connectors.windsor.ai"
 KEY = os.environ.get("WINDSOR_API_KEY", "").strip()
 DATA = os.path.join(os.path.dirname(__file__), "..", "ktr-glendale", "data.json")
 ADS_ACCOUNT = "189-647-2258"
-CONVERSION = "Glendale CenterEdge Purchase"
+CONVERSION = "Glendale - GA4 (web) purchase"
 START = dt.date(2026, 9, 27)
 
 
