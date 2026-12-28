@@ -1,7 +1,7 @@
 """Daily refresh of ktr-glendale/data.json from Windsor.ai.
 
 Glendale's dashboard is small, so every run rebuilds the whole file from the
-tracking start (Sep 27, 2026) through yesterday. That way late-posting
+first day purchases are counted (Nov 29, 2026) through yesterday. That way late-posting
 conversions and any Google Ads restatements always land, with no merge logic.
 Any check failing exits non-zero without writing, so the dashboard keeps its
 last good data and GitHub flags the failed run.
@@ -11,7 +11,12 @@ Glendale rules:
   "Glendale - GA4 (web) purchase" only (store-visit estimates excluded).
   Switched from "Glendale CenterEdge Purchase" on Dec 2, 2026 (that action never
   recorded a sale); web purchases are tracked from Nov 29, 2026.
-- Spend/clicks/campaigns: same Google Ads account.
+- Parties: "KTR Glendale - Party Purchase" (first recorded for a Dec 4 click).
+  When a day has a whole party the web purchase action missed (Dec 4), that
+  party is added to purchases so parties are never more than purchases.
+- Spend/clicks/campaigns: same Google Ads account, from the same start date as
+  purchases (changed from Sep 27 on Dec 28, 2026: three months of spend against
+  one month of sales made cost per purchase and return wrong).
 """
 import datetime as dt
 import json
@@ -28,7 +33,8 @@ KEY = os.environ.get("WINDSOR_API_KEY", "").strip()
 DATA = os.path.join(os.path.dirname(__file__), "..", "ktr-glendale", "data.json")
 ADS_ACCOUNT = "189-647-2258"
 CONVERSION = "Glendale - GA4 (web) purchase"
-START = dt.date(2026, 9, 27)
+PARTY = "KTR Glendale - Party Purchase"
+START = dt.date(2026, 11, 29)
 
 
 def fail(msg):
@@ -98,19 +104,26 @@ def main():
         camps[name][0] += s
         camps[name][1] += c
 
-    # Purchases (one conversion action only)
+    # Purchases and parties (one conversion action each)
     conv = defaultdict(lambda: [0.0, 0.0])
+    party = defaultdict(lambda: [0.0, 0.0])
     for r in pull(["date", "conversion_action_name", "all_conversions", "all_conversions_value"], d_from, d_to):
-        if (r.get("conversion_action_name") or "").strip() != CONVERSION:
+        name = (r.get("conversion_action_name") or "").strip()
+        if name not in (CONVERSION, PARTY):
             continue
-        d = ymd(r["date"])
-        conv[d][0] += num(r.get("all_conversions"))
-        conv[d][1] += num(r.get("all_conversions_value"))
+        bucket = (conv if name == CONVERSION else party)[ymd(r["date"])]
+        bucket[0] += num(r.get("all_conversions"))
+        bucket[1] += num(r.get("all_conversions_value"))
+    for d, (n, v) in party.items():
+        missing = n - conv[d][0]
+        if missing >= 0.99:  # whole party only; smaller gaps are split credit
+            conv[d][0] += missing
+            conv[d][1] += missing * v / n
 
     # ---- checks ----
     if s_to not in spend:
         fail(f"No Google Ads spend row for {d_to} yet; leaving dashboard unchanged")
-    if any(d < s_from or d > s_to for d in list(spend) + list(conv)):
+    if any(d < s_from or d > s_to for d in list(spend) + list(conv) + list(party)):
         fail("Row outside the requested window")
     total_spend = sum(v[0] for v in spend.values())
     if abs(total_spend - sum(v[0] for v in camps.values())) > 0.01:
@@ -126,6 +139,7 @@ def main():
         "updated": now.replace(microsecond=0).isoformat(),
         "through": d_to,
         "conversions": ";".join(f"{d},{fmt(conv[d][0])},{fmt(conv[d][1])}" for d in sorted(conv) if conv[d][0] or conv[d][1]),
+        "parties": ";".join(f"{d},{fmt(party[d][0])},{fmt(party[d][1])}" for d in sorted(party) if party[d][0] or party[d][1]),
         "spend": ";".join(f"{d},{fmt(spend[d][0])},{spend[d][1]}" for d in sorted(spend)),
         "campaigns": [{"name": n, "spend": round(v[0], 2), "clicks": v[1]}
                       for n, v in sorted(camps.items(), key=lambda kv: -kv[1][0]) if v[0] or v[1]],

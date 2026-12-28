@@ -110,6 +110,11 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:12px;fl
     <div class="span" id="span"></div>
   </div>
 
+  <section class="kpis k3">
+    <div class="kpi"><div class="l">Parties from ads</div><div class="v num" id="k-par">–</div><div class="s">Birthday parties booked online after an ad click</div></div>
+    <div class="kpi"><div class="l">Cost per party</div><div class="v num" id="k-cpa">–</div><div class="s" id="k-cpa-s"></div></div>
+    <div class="kpi"><div class="l">Party deposits</div><div class="v num" id="k-dep">–</div><div class="s">Deposits only, not the full party price</div></div>
+  </section>
   <section class="kpis">
     <div class="kpi lead"><div class="l">Google Ads revenue</div><div class="v num" id="k-rev">–</div><div class="s" id="k-rev-s"></div></div>
     <div class="kpi"><div class="l">Purchases from ads</div><div class="v num" id="k-pur">–</div><div class="s" id="k-pur-s"></div></div>
@@ -129,13 +134,13 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:12px;fl
   </section>
 
   <section class="card">
-    <div class="eyebrow">Campaigns</div><h2>Where the money goes.</h2><p class="sub">Spend and clicks by campaign since Sep 27.</p>
+    <div class="eyebrow">Campaigns</div><h2>Where the money goes.</h2><p class="sub">Spend and clicks by campaign since Nov 29.</p>
     <div class="tw"><table><thead><tr><th>Campaign</th><th class="r">Spend</th><th class="r">Clicks</th><th class="r">Cost per click</th><th class="r">Share of spend</th></tr></thead><tbody id="camps"></tbody></table></div>
   </section>
 
   <section class="card">
     <div class="eyebrow">How this is counted</div><h2>What's included.</h2>
-    <p class="sub" style="max-width:76ch;margin:0">Revenue and purchases come from Glendale's own Google Ads account: a purchase counts when the family clicked a Glendale Google ad and then paid online on Glendale's website. Purchases are counted from Nov 29, 2026, when this tracking started, so earlier sales are not shown. The value is what was charged at checkout. Google splits credit when a family clicked more than one ad, so purchase counts can include fractions. Google's estimated store visits are not included.</p>
+    <p class="sub" style="max-width:76ch;margin:0">Revenue and purchases come from Glendale's own Google Ads account: a purchase counts when the family clicked a Glendale Google ad and then paid online on Glendale's website. Purchases include parties, passes and gift cards. Everything here starts Nov 29, 2026, when purchases began being counted, so ad spend and sales always cover the same days. Party counting was still being set up until Dec 10, so an early party may be missing from the party count. The value is what was charged at checkout, which for a party is the deposit. Google splits credit when a family clicked more than one ad, so purchase counts can include fractions. Google's estimated store visits are not included.</p>
   </section>
 
   <footer><span>KTR Glendale — Google Ads Report</span><span class="stripe sm" aria-hidden="true"><i></i><i></i><i></i></span><span>Refreshed daily</span></footer>
@@ -151,11 +156,12 @@ const iso=dt=>dt.slice(0,4)+'-'+dt.slice(4,6)+'-'+dt.slice(6,8);
 let D=null, RANGE='all';
 
 function parse(d){
-  const conv={},spend={};
+  const conv={},spend={},party={};
   (d.conversions||'').split(';').filter(Boolean).forEach(x=>{const [dt,n,v]=x.split(',');conv[iso(dt)]={n:+n,v:+v}});
+  (d.parties||'').split(';').filter(Boolean).forEach(x=>{const [dt,n,v]=x.split(',');party[iso(dt)]={n:+n,v:+v}});
   (d.spend||'').split(';').filter(Boolean).forEach(x=>{const [dt,s,c]=x.split(',');spend[iso(dt)]={s:+s,c:+c}});
   const days=Object.keys(spend).concat(Object.keys(conv)).sort();
-  return {updated:d.updated,conv,spend,campaigns:d.campaigns||[],first:days[0],end:d.through||days[days.length-1]};
+  return {updated:d.updated,conv,spend,party,campaigns:d.campaigns||[],first:days[0],end:d.through||days[days.length-1]};
 }
 function rangeDates(){
   const end=D.end; let start=D.first;
@@ -166,7 +172,7 @@ function rangeDates(){
   const days=[];for(let x=new Date(start+'T12:00:00');x<=e;x.setDate(x.getDate()+1)) days.push(x.toISOString().slice(0,10));
   return days;
 }
-function sum(days){let rev=0,n=0,s=0,c=0;days.forEach(d=>{if(D.conv[d]){rev+=D.conv[d].v;n+=D.conv[d].n}if(D.spend[d]){s+=D.spend[d].s;c+=D.spend[d].c}});return {rev,n,s,c};}
+function sum(days){let rev=0,n=0,s=0,c=0,pn=0,pv=0;days.forEach(d=>{if(D.party[d]){pn+=D.party[d].n;pv+=D.party[d].v}if(D.conv[d]){rev+=D.conv[d].v;n+=D.conv[d].n}if(D.spend[d]){s+=D.spend[d].s;c+=D.spend[d].c}});return {rev,n,s,c,pn,pv};}
 function prevDays(days){
   if(RANGE==='all') return null;
   const s=new Date(days[0]+'T12:00:00');const out=[];
@@ -177,6 +183,8 @@ function delta(cur,prev){if(prev==null)return '';if(!prev)return 'vs none prior 
 function render(){
   const days=rangeDates(); const t=sum(days); const pd=prevDays(days); const p=pd?sum(pd):null;
   $('span').textContent=`${fmtD(days[0])} – ${fmtD(days[days.length-1])}, 2026`;
+  $('k-par').textContent=fmtN(t.pn); $('k-dep').textContent=money(t.pv);
+  $('k-cpa').textContent=t.pn?money(t.s/t.pn):'–'; $('k-cpa-s').textContent=t.pn?'All ad spend ÷ parties':'No parties in this range';
   $('k-rev').textContent=money(t.rev); $('k-rev-s').textContent=p?delta(t.rev,p.rev):'Purchase value from ad clicks';
   $('k-pur').textContent=fmtN(t.n); $('k-pur-s').textContent=p?delta(t.n,p.n):'Online purchases after an ad click';
   $('k-avg').textContent=t.n?money(t.rev/t.n):'–'; $('k-avg-s').textContent='Charged at checkout';
@@ -205,7 +213,7 @@ function drawDaily(days){
   box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily Google Ads revenue and spend">${g}<line x1="${L}" x2="${W-R}" y1="${T+ph}" y2="${T+ph}" stroke="var(--ink-3)"/>${bars}${line}${lab}</svg><div class="tip" hidden></div>`;
   const tip=box.querySelector('.tip'),svg=box.querySelector('svg');
   svg.querySelectorAll('.hit').forEach(h=>{h.addEventListener('mouseenter',()=>{const i=+h.dataset.i;const c=D.conv[days[i]];
-    tip.innerHTML=`<b>${fmtD(days[i])}</b> · ${money2(vals[i])}<br>${c?fmtN(c.n):0} purchases`+(spv[i]!=null?`<br>Ad spend ${money2(spv[i])}`:'');
+    tip.innerHTML=`<b>${fmtD(days[i])}</b> · ${money2(vals[i])}<br>${c?fmtN(c.n):0} purchases${D.party[days[i]]?` (${fmtN(D.party[days[i]].n)} party)`:''}`+(spv[i]!=null?`<br>Ad spend ${money2(spv[i])}`:'');
     const sc=svg.clientWidth/W;tip.style.left=((L+i*bw+bw/2)*sc)+'px';tip.style.top=(y(Math.max(vals[i],spv[i]||0))*sc)+'px';tip.hidden=false;h.setAttribute('fill','rgba(127,127,127,.12)')});
     h.addEventListener('mouseleave',()=>{tip.hidden=true;h.setAttribute('fill','transparent')});});
 }
